@@ -1,15 +1,570 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Craft2D</title><style>body,html{margin:0;padding:0;overflow:hidden;width:100%;height:100%;user-select:none;background:#111;font-family:sans-serif}canvas{display:block;width:100%;height:100%}#menu{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(#73a9ff,#1e90ff);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:10}#menu h1{color:#fff;text-shadow:2px 2px 4px #000;margin-bottom:30px;font-size:32px}.m-btn{width:200px;padding:12px;margin:8px;background:#deb887;border:3px solid #8b4513;border-radius:8px;color:#fff;font:bold 16px sans-serif;text-shadow:1px 1px 2px #000;cursor:pointer;text-align:center;box-shadow:0 4px 0 #5c4033}.m-btn:active{transform:translateY(4px);box-shadow:none}#ui{position:absolute;top:10px;left:10px;color:#fff;font:bold 14px sans-serif;text-shadow:1px 1px 2px #000;background:rgba(0,0,0,0.4);padding:4px 8px;border-radius:4px;display:none}#b-menu{position:absolute;top:10px;right:10px;color:#fff;font:bold 12px sans-serif;background:rgba(0,0,0,0.5);padding:6px 10px;border-radius:4px;border:1px solid #fff;cursor:pointer;display:none}#inv{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);display:none;gap:4px;background:rgba(0,0,0,0.5);padding:4px;border-radius:6px}.slot{width:38px;height:38px;border:2px solid #444;display:flex;align-items:center;justify-content:center;font-size:16px;background:#666;border-radius:4px;color:#fff;cursor:pointer}.slot.act{border-color:#fff;background:#888}.btn{position:absolute;width:50px;height:50px;background:rgba(255,255,255,0.4);border:2px solid #fff;border-radius:50%;color:#fff;font:bold 16px sans-serif;display:none;align-items:center;justify-content:center;touch-action:none}#b-l{bottom:15px;left:15px}#b-r{bottom:15px;left:75px}#b-j{bottom:15px;right:15px}#b-sw{bottom:15px;right:75px;background:rgba(0,191,255,0.5);font-size:18px}</style></head><body><div id="menu"><h1>Craft2D: Меню</h1><div class="m-btn" onclick="startWorld(1)">Мир 1</div><div class="m-btn" onclick="startWorld(2)">Мир 2</div><div class="m-btn" onclick="startWorld(3)">Мир 3</div></div><div id="ui">HP: 100 | Время: День</div><div id="b-menu" onclick="exitToMenu()">В меню</div><canvas id="g"></canvas><div id="inv"><div class="slot act" data-t="1">🪵</div><div class="slot" data-t="2">🍃</div><div class="slot" data-t="3">💧</div><div class="slot" data-t="4">📦</div></div><div id="b-l" class="btn">◀️</div><div id="b-r" class="btn">▶️</div><div id="b-j" class="btn">▲</div><div id="b-sw" class="btn">⚔️</div><script>
-const cvs=document.getElementById('g'),ctx=cvs.getContext('2d'),ui=document.getElementById('ui');cvs.width=window.innerWidth||document.documentElement.clientWidth||400;cvs.height=window.innerHeight||document.documentElement.clientHeight||600;const TS=32,W=Math.ceil(cvs.width/TS)+5,H=Math.ceil(cvs.height/TS);let world={},generatedChunks={},mobs=[],selType=1,dmgFlash=0,swordTimer=0,ply={x:100,y:150,vx:0,vy:0,w:24,h:24,ground:false,hp:100,dir:1},kL=false,kR=false,timeTick=0,isNight=false,currentWorldId=null,gameActive=false;const colors={1:'#5c4033',2:'#228b22',3:'#1e90ff',4:'#deb887',5:'#8b4513',6:'#707070',7:'#4caf50'},gH=Math.floor(H*0.6);function initNewWorld(){world={};generatedChunks={};mobs=[];ply={x:100,y:150,vx:0,vy:0,w:24,h:24,ground:false,hp:100,dir:1};timeTick=0;isNight=false;for(let x=-10;x<20;x++){generatedChunks[x]=true;for(let y=0;y<H;y++){if(y===gH+1)world[x+','+y]=7;else if(y>gH+1)world[x+','+y]=5;}}}
-function saveWorld(){if(!currentWorldId)return;localStorage.setItem('craft2d_world_'+currentWorldId,JSON.stringify({world:world,generatedChunks:generatedChunks,ply:ply,timeTick:timeTick,isNight:isNight}));}
-function loadWorld(id){const data=localStorage.getItem('craft2d_world_'+id);if(data){const p=JSON.parse(data);world=p.world;generatedChunks=p.generatedChunks;ply=p.ply;timeTick=p.timeTick;isNight=p.isNight;mobs=[];}else{initNewWorld();}}
-function startWorld(id){currentWorldId=id;loadWorld(id);gameActive=true;document.getElementById('menu').style.display='none';document.getElementById('ui').style.display='block';document.getElementById('b-menu').style.display='block';document.getElementById('inv').style.display='flex';document.querySelectorAll('.btn').forEach(b=>b.style.display='flex');spawnMobs();}
-function exitToMenu(){saveWorld();gameActive=false;kL=false;kR=false;document.getElementById('menu').style.display='flex';document.getElementById('ui').style.display='none';document.getElementById('b-menu').style.display='none';document.getElementById('inv').style.display='none';document.querySelectorAll('.btn').forEach(b=>b.style.display='none');}
-setInterval(()=>{if(gameActive)saveWorld();},10000);function genColumn(x){if(generatedChunks[x])return;generatedChunks[x]=true;for(let y=0;y<H;y++){if(y===gH+1)world[x+','+y]=7;else if(y>gH+4)world[x+','+y]=6;else if(y>gH+1&&y<=gH+4)world[x+','+y]=5;}if(Math.random()<0.08){let rType=Math.floor(Math.random()*3),bType=Math.floor(Math.random()*3)+4;if(rType===0){let rW=4,rH=3;for(let wx=0;wx<rW;wx++){generatedChunks[x+wx]=true;for(let wy=0;wy<rH;wy++){if(wx===0||wx===rW-1||wy===rH-1)world[(x+wx)+','+(gH-wy)]=bType;}}}else{for(let wx=0;wx<4;wx++){generatedChunks[x+wx]=true;let rh=Math.floor(Math.random()*3)+1;for(let wy=0;wy<rh;wy++)world[(x+wx)+','+(gH-wy)]=bType;}}return;}if(Math.random()<0.12){let th=3;for(let i=0;i<th;i++)world[x+','+(gH-i)]=1;for(let lx=-1;lx<=1;lx++)world[(x+lx)+','+(gH-th)]=2;}}
-function spawnMobs(){if(!gameActive||mobs.length>10)return;for(let i=0;i<3;i++){let offset=(Math.random()>0.5?1:-1)*(120+Math.random()*60),spawnX=ply.x+offset,chunkX=Math.floor(spawnX/TS);genColumn(chunkX);genColumn(chunkX-1);genColumn(chunkX+1);let pool=isNight?['zombie','skeleton','chicken']:['chicken'],type=pool[Math.floor(Math.random()*pool.length)];mobs.push({x:spawnX,y:(gH-2)*TS,vx:0,vy:0,w:20,h:20,type:type,dir:1});}}setInterval(spawnMobs,5000);
-function useSword(){if(!gameActive)return;swordTimer=8;let range=45,attackX=ply.dir>0?ply.x:ply.x-range;mobs=mobs.filter(m=>{let hit=(m.x+m.w>attackX&&m.x<attackX+ply.w+range&&Math.abs(m.y-ply.y)<30);return!(hit&&m.type!=='chicken');});}
-const bind=(id,s,e)=>{const el=document.getElementById(id);el.addEventListener('touchstart',(ev)=>{ev.preventDefault();s();});el.addEventListener('touchend',(ev)=>{ev.preventDefault();e();});el.addEventListener('mousedown',s);el.addEventListener('mouseup',e);};bind('b-l',CustomEvent=>{kL=true;ply.dir=-1;},()=>kL=false);bind('b-r',()=> {kR=true;ply.dir=1;},()=>kR=false);bind('b-j',()=> {if(ply.ground){ply.vy=-7;ply.ground=false;}},()=>{});bind('b-sw',useSword,()=>{});document.querySelectorAll('.slot').forEach(s=>s.onclick=(e)=>{document.querySelectorAll('.slot').forEach(x=>x.classList.remove('act'));e.currentTarget.classList.add('act');selType=parseInt(e.currentTarget.dataset.t);});cvs.addEventListener('pointerdown',(e)=>{if(!gameActive)return;if(e.clientY>cvs.height-80||(e.clientX<150&&e.clientY>cvs.height-140)||e.clientX>cvs.width-60&&e.clientY<60)return;const tx=Math.floor((e.clientX+ply.x-cvs.width/2)/TS),ty=Math.floor(e.clientY/TS);if(world[tx+','+ty])delete world[tx+','+ty];else world[tx+','+ty]=selType;});
-function checkColl(x,y,w,h){let x1=Math.floor(x/TS),x2=Math.floor((x+w)/TS),y1=Math.floor(y/TS),y2=Math.floor((y+h)/TS);for(let tx=x1;tx<=x2;tx++){for(let ty=y1;ty<=y2;ty++){if(world[tx+','+ty]&&world[tx+','+ty]!==3)return true;}}return false;}
-function update(){if(!gameActive)return;timeTick++;if(timeTick>=3000){timeTick=0;isNight=!isNight;}ply.vx=0;if(kL)ply.vx=-3;if(kR)ply.vx=3;ply.vy+=0.35;ply.x+=ply.vx;if(checkColl(ply.x,ply.y,ply.w,ply.h))ply.x-=ply.vx;ply.y+=ply.vy;ply.ground=false;if(checkColl(ply.x,ply.y,ply.w,ply.h)){ply.y-=ply.vy;if(ply.vy>0)ply.ground=true;ply.vy=0;}const curX=Math.floor(ply.x/TS);for(let i=curX-W;i<=curX+W;i++)genColumn(i);mobs.forEach(m=>{m.vy+=0.35;let spd=m.type==='zombie'?0.8:(m.type==='skeleton'?1.2:1.5);if(m.type!=='chicken'){m.dir=m.x<ply.x?1:-1;m.vx=m.dir*spd;}else{if(Math.random()<0.02)m.dir*=-1;m.vx=m.dir*spd;}m.x+=m.vx;if(checkColl(m.x,m.y,m.w,m.h)){m.x-=m.vx;if(checkColl(m.x+m.dir,m.y,m.w,m.h))m.vy=-5;}m.y+=m.vy;if(checkColl(m.x,m.y,m.w,m.h)){m.y-=m.vy;m.vy=0;}if(m.type!=='chicken'&&Math.abs(m.x-ply.x)<16&&Math.abs(m.y-ply.y)<16){ply.hp-=0.5;dmgFlash=4;if(ply.hp<=0){ply.x=100;ply.y=150;ply.hp=100;}}});mobs=mobs.filter(m=>m.y<cvs.height+200&&Math.abs(m.x-ply.x)<1500);if(dmgFlash>0)dmgFlash--;if(swordTimer>0)swordTimer--;ui.textContent='HP: '+Math.ceil(ply.hp)+' | '+(isNight?"Ночь 🌙":"День ☀️");}
-function draw(){if(!gameActive)return;ctx.fillStyle=isNight?'#0b1d3a':'#73a9ff';ctx.fillRect(0,0,cvs.width,cvs.height);ctx.save();ctx.translate(-ply.x+cvs.width/2,0);const startX=Math.floor((ply.x-cvs.width/2)/TS)-1,endX=startX+W+2;for(let tx=startX;tx<=endX;tx++){for(let ty=0;ty<H;ty++){let t=world[tx+','+ty];if(t){ctx.fillStyle=colors[t];ctx.fillRect(tx*TS,ty*TS,TS,TS);}}}mobs.forEach(m=>{ctx.fillStyle=m.type==='zombie'?'#4caf50':(m.type==='skeleton'?'#a0a0a0':'#ffffff');ctx.fillRect(m.x,m.y,m.w,m.h);ctx.fillStyle='#ffa500';if(m.type==='chicken')ctx.fillRect(m.x+(m.dir<0?-3:m.w),m.y+6,3,5);});ctx.fillStyle='#fff';ctx.fillRect(ply.x,ply.y,ply.w,ply.h);ctx.fillStyle='#ffa500';ctx.fillRect(ply.x+(ply.dir<0?-4:ply.w),ply.y+8,4,6);if(swordTimer>0){ctx.fillStyle='#00bfff';ctx.fillRect(ply.dir>0?ply.x+ply.w+2:ply.x-14,ply.y,12,ply.h);}ctx.restore();if(dmgFlash>0){ctx.fillStyle='rgba(255,0,0,0.3)';ctx.fillRect(0,0,cvs.width,cvs.height);}}
-setInterval(()=>{update();draw();},1000/50);
-</script></body></html>
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PixelMir</title>
+  <style>
+    :root {
+      --bg-deep: #0b1628;
+      --panel: #1f2430;
+      --panel-light: #31384a;
+      --panel-dark: #12151d;
+      --gold: #f6c445;
+      --gold-dark: #9e6b14;
+      --text: #f5f2e9;
+      --muted: #9aa4b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text);
+      font-family: "Courier New", Consolas, monospace;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    .pixel-box {
+      background: var(--panel);
+      border: 4px solid #090b10;
+      box-shadow:
+        inset 0 4px 0 var(--panel-light),
+        inset 0 -4px 0 var(--panel-dark),
+        inset 4px 0 0 #282f40,
+        inset -4px 0 0 var(--panel-dark),
+        0 8px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .pixel-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border: 4px solid #090b10;
+      background: #3a4358;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow:
+        inset 0 4px 0 rgba(255, 255, 255, 0.2),
+        inset 0 -4px 0 rgba(0, 0, 0, 0.35),
+        0 4px 0 rgba(0, 0, 0, 0.5);
+    }
+
+    .pixel-btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .pixel-btn:active:not(:disabled) { transform: translateY(3px); }
+    .pixel-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: grayscale(0.6); }
+    .pixel-btn.primary { background: #2f9e59; color: #fffdf5; }
+    .pixel-btn.gold { background: #c98a1c; color: #fffbe8; }
+    .pixel-btn.active {
+      background: #d99b26;
+      color: #111319;
+      box-shadow: inset 0 4px 0 #ffe082, inset 0 -4px 0 #8a5a08, 0 0 0 2px var(--gold);
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
+      image-rendering: pixelated;
+    }
+        #menuOverlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at center, rgba(11, 22, 40, 0.22), rgba(5, 10, 20, 0.72)),
+        repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.08) 0 2px, transparent 2px 4px);
+      z-index: 30;
+    }
+
+    #menuOverlay.hidden, #hud.hidden { display: none; }
+
+    .menu-card { width: min(460px, 92vw); padding: 30px 26px 24px; text-align: center; }
+
+    .game-title {
+      margin: 0;
+      font-size: clamp(38px, 7vw, 56px);
+      font-weight: 900;
+      letter-spacing: 4px;
+      color: var(--gold);
+      text-shadow: 0 4px 0 var(--gold-dark), 0 8px 0 #090b10, 4px 0 0 #090b10, -4px 0 0 #090b10, 0 -4px 0 #090b10;
+    }
+
+    .subtitle { margin: 10px 0 22px; font-size: 13px; color: #c7d4ea; letter-spacing: 1px; }
+    .menu-actions { display: flex; flex-direction: column; gap: 12px; }
+    .save-info {
+      margin-top: 16px;
+      padding: 10px;
+      background: #141822;
+      border: 3px solid #090b10;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 15; }
+    .top-bar {
+      position: absolute;
+      top: 12px; left: 12px; right: 12px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .stats-strip { pointer-events: auto; display: flex; gap: 14px; padding: 8px 14px; font-size: 13px; flex-wrap: wrap; }
+    .stat-val { color: var(--gold); font-weight: 700; }
+    .top-actions { pointer-events: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+    .top-actions .pixel-btn { padding: 8px 12px; font-size: 12px; }
+
+    .kingdoms-panel {
+      position: absolute; top: 68px; right: 12px; width: 245px;
+      max-height: 44vh; overflow-y: auto; padding: 10px; pointer-events: auto; font-size: 12px;
+    }
+    .kingdoms-title {
+      font-weight: 700; color: var(--gold); margin-bottom: 8px;
+      padding-bottom: 6px; border-bottom: 2px solid #090b10; text-transform: uppercase;
+    }
+    .kingdom-row {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 6px; margin-bottom: 6px; background: #151923; border: 2px solid #090b10;
+    }
+    .kingdom-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
+    .swatch { width: 12px; height: 12px; flex-shrink: 0; border: 2px solid #000; }
+    .kingdom-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+    .kingdom-meta { color: #b7c2d6; white-space: nowrap; font-size: 11px; }
+
+    .toolbar-wrap {
+      position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+      pointer-events: auto; display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px; max-width: 96vw; overflow-x: auto;
+    }
+    .tool-btn { min-width: 92px; padding: 8px 10px; font-size: 12px; flex-direction: column; gap: 5px; }
+    .tool-icon { width: 18px; height: 18px; border: 2px solid #090b10; }
+    .brush-box { display: flex; align-items: center; gap: 6px; padding-left: 8px; border-left: 3px solid #090b10; font-size: 12px; }
+    .brush-box .pixel-btn { padding: 7px 10px; font-size: 12px; min-width: 34px; }
+
+    .toast {
+      position: fixed; left: 50%; top: 66px; transform: translateX(-50%);
+      padding: 8px 14px; font-size: 12px; color: #fffbe8;
+      background: #1b2230; border: 3px solid #090b10;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease; z-index: 40;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.imageSmoothingEnabled = false;
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = WORLD_W;
+      offCanvas.height = WORLD_H;
+      const offCtx = offCanvas.getContext("2d");
+      offCtx.imageSmoothingEnabled = false;
+      const imgData = offCtx.createImageData(WORLD_W, WORLD_H);
+
+      const ui = {
+        menu: document.getElementById("menuOverlay"),
+        hud: document.getElementById("hud"),
+        btnNew: document.getElementById("btnNewGame"),
+        btnContinue: document.getElementById("btnContinue"),
+        saveInfo: document.getElementById("saveInfo"),
+        statYear: document.getElementById("statYear"),
+        statPop: document.getElementById("statPop"),
+        statKingdoms: document.getElementById("statKingdoms"),
+        statHouses: document.getElementById("statHouses"),
+        kingdomsList: document.getElementById("kingdomsList"),
+        btnSpeed: document.getElementById("btnSpeed"),
+        btnSave: document.getElementById("btnSave"),
+        btnMenu: document.getElementById("btnMenu"),
+        toast: document.getElementById("toast")
+      };
+
+      const state = {
+        mode: "menu", tool: "land", brushSize: 3, speed: 1,
+        year: 1, yearTimer: 0, autosaveTimer: 0, nextKingdomId: 1,
+        tiles: new Uint8Array(WORLD_W * WORLD_H),
+        owner: new Int16Array(WORLD_W * WORLD_H),
+        noise: new Uint8Array(WORLD_W * WORLD_H),
+        humans: [], houses: [], kingdoms: [],
+        hover: { x: -1, y: -1, inside: false },
+        drawing: false, lastSpawnAt: 0, dirty: true,
+        view: { scale: 1, offsetX: 0, offsetY: 0 }
+      };
+
+      const idx = (x, y) => y * WORLD_W + x;
+      const inBounds = (x, y) => x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H;
+      const isWalkable = (tile) => tile === TILE_SAND || tile === TILE_GRASS;
+      const hexToRgb = (hex) => {
+        const n = parseInt(hex.replace("#", ""), 16);
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      };
+      const showToast = (text) => {
+        ui.toast.textContent = text;
+        ui.toast.classList.add("show");
+        clearTimeout(showToast.timer);
+        showToast.timer = setTimeout(() => ui.toast.classList.remove("show"), 1700);
+      };
+      const makeKingdomName = () =>
+        NAME_START[Math.floor(Math.random() * NAME_START.length)] +
+        NAME_END[Math.floor(Math.random() * NAME_END.length)];
+      const buildNoise = () => {
+        for (let i = 0; i < state.noise.length; i++) state.noise[i] = Math.floor(Math.random() * 14);
+      };
+
+      function generateNewWorld() {
+        buildNoise();
+        state.tiles.fill(TILE_DEEP);
+        state.owner.fill(0);
+        state.humans = []; state.houses = []; state.kingdoms = [];
+        state.year = 1; state.yearTimer = 0; state.nextKingdomId = 1;
+        const islands = [
+          { x: 42 + Math.random() * 12, y: 36 + Math.random() * 12, r: 19 },
+          { x: 94 + Math.random() * 12, y: 42 + Math.random() * 12, r: 17 },
+          { x: 68 + Math.random() * 8, y: 20 + Math.random() * 8, r: 11 }
+        ];
+        for (let y = 0; y < WORLD_H; y++) {
+          for (let x = 0; x < WORLD_W; x++) {
+            let h = -0.35;
+            for (const isl of islands) {
+              h = Math.max(h, 1 - Math.hypot((x - isl.x) / isl.r, (y - isl.y) / (isl.r * 0.85)));
+            }
+            const v = h + Math.sin(x * 0.24) * 0.08 + Math.cos(y * 0.27) * 0.08 + Math.sin((x + y) * 0.15) * 0.06;
+            state.tiles[idx(x, y)] = v > 0.34 ? TILE_GRASS : v > 0.21 ? TILE_SAND : v > 0.04 ? TILE_SHALLOW : TILE_DEEP;
+          }
+        }
+        state.dirty = true;
+      }
+                function saveWorld(silent = false) {
+        try {
+          const payload = {
+            year: state.year,
+            nextKingdomId: state.nextKingdomId,
+            tiles: Array.from(state.tiles),
+            owner: Array.from(state.owner),
+            kingdoms: state.kingdoms,
+            houses: state.houses,
+            humans: state.humans.slice(0, 320).map((u) => ({
+              x: Number(u.x.toFixed(2)), y: Number(u.y.toFixed(2)),
+              tx: u.tx, ty: u.ty, kid: u.kid, age: Math.floor(u.age)
+            }))
+          };
+          localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+          refreshSaveInfo();
+          if (!silent) showToast("Мир сохранён");
+        } catch {
+          if (!silent) showToast("Не удалось сохранить мир");
+        }
+      }
+
+      function readSave() {
+        try {
+          const raw = localStorage.getItem(SAVE_KEY);
+          if (!raw) return null;
+          const data = JSON.parse(raw);
+          return data && Array.isArray(data.tiles) && data.tiles.length === WORLD_W * WORLD_H ? data : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function loadSavedWorld() {
+        const data = readSave();
+        if (!data) return false;
+        buildNoise();
+        state.year = data.year || 1;
+        state.nextKingdomId = data.nextKingdomId || 1;
+        state.tiles = Uint8Array.from(data.tiles);
+        state.owner = Int16Array.from(data.owner || new Array(WORLD_W * WORLD_H).fill(0));
+        state.kingdoms = Array.isArray(data.kingdoms) ? data.kingdoms : [];
+        state.houses = Array.isArray(data.houses) ? data.houses : [];
+        state.humans = Array.isArray(data.humans) ? data.humans : [];
+        state.yearTimer = 0;
+        state.dirty = true;
+        return true;
+      }
+
+      function refreshSaveInfo() {
+        const data = readSave();
+        if (!data) {
+          ui.btnContinue.disabled = true;
+          ui.saveInfo.textContent = "Сохранение не найдено — создайте новый мир";
+          return;
+        }
+        ui.btnContinue.disabled = false;
+        const pop = Array.isArray(data.humans) ? data.humans.length : 0;
+        const kCount = Array.isArray(data.kingdoms) ? data.kingdoms.length : 0;
+        ui.saveInfo.textContent = "Сохранение: Год " + (data.year || 1) + " • Людей: " + pop + " • Государств: " + kCount;
+      }
+
+      const getKingdom = (id) => state.kingdoms.find((k) => k.id === id) || null;
+      function claimTerritory(cx, cy, radius, kid) {
+        const r2 = radius * radius;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            if (dx * dx + dy * dy > r2) continue;
+            const x = cx + dx, y = cy + dy;
+            if (inBounds(x, y) && isWalkable(state.tiles[idx(x, y)]) && state.owner[idx(x, y)] === 0) {
+              state.owner[idx(x, y)] = kid;
+            }
+          }
+        }
+      }
+
+      function createKingdom(x, y) {
+        const id = state.nextKingdomId++;
+        const color = KINGDOM_COLORS[(id - 1) % KINGDOM_COLORS.length];
+        const kingdom = { id, name: makeKingdomName(), color, rgb: hexToRgb(color), capitalX: x, capitalY: y };
+        state.kingdoms.push(kingdom);
+        claimTerritory(x, y, 5, id);
+        if (!state.houses.some((h) => h.x === x && h.y === y)) state.houses.push({ x, y, kid: id, capital: true });
+        showToast("Основано государство " + kingdom.name);
+        return kingdom;
+      }
+
+      function findNearestKingdom(x, y, maxDist) {
+        let best = null, bestD2 = maxDist * maxDist;
+        for (const k of state.kingdoms) {
+          const d2 = (k.capitalX - x) ** 2 + (k.capitalY - y) ** 2;
+          if (d2 <= bestD2) { bestD2 = d2; best = k; }
+        }
+        return best;
+      }
+                  function spawnHuman(x, y) {
+        if (!inBounds(x, y) || !isWalkable(state.tiles[idx(x, y)])) return;
+        let kid = state.owner[idx(x, y)];
+        if (!kid) {
+          const near = findNearestKingdom(x, y, 11);
+          if (near) { kid = near.id; claimTerritory(x, y, 2, kid); }
+          else kid = createKingdom(x, y).id;
+        }
+        state.humans.push({ x: x + 0.5, y: y + 0.5, tx: x, ty: y, kid, age: 18 });
+        state.dirty = true;
+      }
+
+      function applyBrush(gx, gy) {
+        if (!inBounds(gx, gy)) return;
+        if (state.tool === "human") {
+          const now = performance.now();
+          if (now - state.lastSpawnAt < 75) return;
+          state.lastSpawnAt = now;
+          return spawnHuman(gx, gy);
+        }
+        const tile = state.tool === "land" ? TILE_GRASS : state.tool === "sand" ? TILE_SAND : state.tool === "shallow" ? TILE_SHALLOW : TILE_DEEP;
+        const r = state.brushSize, r2 = r * r;
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy > r2) continue;
+            const x = gx + dx, y = gy + dy;
+            if (!inBounds(x, y)) continue;
+            state.tiles[idx(x, y)] = tile;
+            if (!isWalkable(tile)) state.owner[idx(x, y)] = 0;
+          }
+        }
+        if (!isWalkable(tile)) {
+          state.houses = state.houses.filter((h) => isWalkable(state.tiles[idx(h.x, h.y)]));
+          state.humans = state.humans.filter((u) => inBounds(Math.floor(u.x), Math.floor(u.y)) && isWalkable(state.tiles[idx(Math.floor(u.x), Math.floor(u.y))]));
+        }
+        state.dirty = true;
+      }
+
+      function tryBuildHouse(u) {
+        const x = Math.floor(u.x), y = Math.floor(u.y);
+        if (!inBounds(x, y) || !isWalkable(state.tiles[idx(x, y)])) return;
+        const kHouses = state.houses.filter((h) => h.kid === u.kid);
+        const kPop = state.humans.filter((h) => h.kid === u.kid).length;
+        if (kHouses.length >= Math.max(2, Math.ceil(kPop / 2))) return;
+        if (state.houses.some((h) => Math.hypot(h.x - x, h.y - y) < 2.6)) return;
+        state.houses.push({ x, y, kid: u.kid, capital: false });
+        claimTerritory(x, y, 3, u.kid);
+        state.dirty = true;
+      }
+
+      function stepSimulation(dt) {
+        const simDt = dt * state.speed;
+        state.yearTimer += simDt;
+        state.autosaveTimer += dt;
+        if (state.yearTimer >= 4) {
+          state.yearTimer -= 4;
+          state.year += 1;
+          for (const h of state.houses) {
+            if (Math.random() < 0.24 && state.humans.length < 300) {
+              state.humans.push({ x: h.x + 0.5, y: h.y + 0.5, tx: h.x, ty: h.y, kid: h.kid, age: 0 });
+            }
+          }
+          for (const k of state.kingdoms) {
+            const owned = state.houses.filter((h) => h.kid === k.id);
+            if (owned.length) {
+              const p = owned[Math.floor(Math.random() * owned.length)];
+              claimTerritory(p.x, p.y, 4, k.id);
+            }
+          }
+          state.dirty = true;
+        }
+        for (const u of state.humans) {
+          u.age += simDt * 0.25;
+          const dx = u.tx + 0.5 - u.x, dy = u.ty + 0.5 - u.y, d = Math.hypot(dx, dy);
+          if (d < 0.15) {
+            const nx = Math.floor(u.x) + Math.floor(Math.random() * 5) - 2;
+            const ny = Math.floor(u.y) + Math.floor(Math.random() * 5) - 2;
+            if (inBounds(nx, ny) && isWalkable(state.tiles[idx(nx, ny)])) {
+              u.tx = nx; u.ty = ny;
+              if (state.owner[idx(nx, ny)] === 0) { state.owner[idx(nx, ny)] = u.kid; state.dirty = true; }
+            }
+            if (Math.random() < 0.08) tryBuildHouse(u);
+          } else {
+            const st = Math.min(d, simDt * 2.1);
+            u.x += (dx / d) * st; u.y += (dy / d) * st;
+          }
+        }
+        if (state.autosaveTimer >= 15) { state.autosaveTimer = 0; saveWorld(true); }
+      }
+                    function rebuildWorldTexture() {
+        const data = imgData.data;
+        const cmap = new Map(state.kingdoms.map((k) => [k.id, k.rgb]));
+        for (let y = 0; y < WORLD_H; y++) {
+          for (let x = 0; x < WORLD_W; x++) {
+            const i = idx(x, y), t = state.tiles[i], n = state.noise[i];
+            let r = t === 0 ? 22 + n * 0.4 : t === 1 ? 46 + n * 0.6 : t === 2 ? 222 + n : 72 + n * 0.9;
+            let g = t === 0 ? 66 + n * 0.7 : t === 1 ? 132 + n * 0.9 : t === 2 ? 198 + n * 0.8 : 158 + n;
+            let b = t === 0 ? 132 + n : t === 1 ? 204 + n * 0.8 : t === 2 ? 114 + n * 0.5 : 60 + n * 0.6;
+            const own = state.owner[i];
+            if (own && cmap.has(own)) {
+              const rgb = cmap.get(own);
+              const border =
+                (x > 0 && state.owner[idx(x - 1, y)] !== own) ||
+                (x < WORLD_W - 1 && state.owner[idx(x + 1, y)] !== own) ||
+                (y > 0 && state.owner[idx(x, y - 1)] !== own) ||
+                (y < WORLD_H - 1 && state.owner[idx(x, y + 1)] !== own);
+              const a = border ? 0.55 : 0.2;
+              r = r * (1 - a) + rgb[0] * a;
+              g = g * (1 - a) + rgb[1] * a;
+              b = b * (1 - a) + rgb[2] * a;
+            }
+            const p = i * 4;
+            data[p] = Math.min(255, r);
+            data[p + 1] = Math.min(255, g);
+            data[p + 2] = Math.min(255, b);
+            data[p + 3] = 255;
+          }
+        }
+        offCtx.putImageData(imgData, 0, 0);
+        state.dirty = false;
+      }
+
+      const updateViewport = () => {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        ctx.imageSmoothingEnabled = false;
+        const scale = Math.max(canvas.width / WORLD_W, canvas.height / WORLD_H);
+        state.view = {
+          scale,
+          offsetX: Math.floor((canvas.width - WORLD_W * scale) / 2),
+          offsetY: Math.floor((canvas.height - WORLD_H * scale) / 2)
+        };
+      };
+      const screenToGrid = (cx, cy) => ({
+        x: Math.floor((cx - state.view.offsetX) / state.view.scale),
+        y: Math.floor((cy - state.view.offsetY) / state.view.scale)
+      });
+
+      function render() {
+        if (state.dirty) rebuildWorldTexture();
+        ctx.fillStyle = "#0b1628";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        const { scale: s, offsetX: ox, offsetY: oy } = state.view;
+        ctx.drawImage(offCanvas, ox, oy, WORLD_W * s, WORLD_H * s);
+        for (const h of state.houses) {
+          const k = getKingdom(h.kid);
+          const px = Math.floor(ox + h.x * s);
+          const py = Math.floor(oy + h.y * s);
+          const sz = Math.max(4, Math.floor(s * (h.capital ? 1.15 : 0.85)));
+          ctx.fillStyle = "#6e4b2a";
+          ctx.fillRect(px, py + Math.floor(sz * 0.35), sz, Math.ceil(sz * 0.65));
+          ctx.fillStyle = k ? k.color : "#c94a4a";
+          ctx.fillRect(px - 1, py, sz + 2, Math.max(2, Math.floor(sz * 0.45)));
+        }
+        for (const u of state.humans) {
+          const k = getKingdom(u.kid);
+          const px = Math.floor(ox + u.x * s);
+          const py = Math.floor(oy + u.y * s);
+          const b = Math.max(2, Math.floor(s * 0.42));
+          const hd = Math.max(2, Math.floor(b * 0.7));
+          ctx.fillStyle = k ? k.color : "#ffffff";
+          ctx.fillRect(px - Math.floor(b / 2), py, b, b);
+          ctx.fillStyle = "#f4cfa4";
+          ctx.fillRect(px - Math.floor(b / 2), py - hd, b, hd);
+        }
+        ctx.font = "bold 12px Courier New, monospace";
+        ctx.textAlign = "center";
+        for (const k of state.kingdoms) {
+          const lx = Math.floor(ox + (k.capitalX + 0.5) * s);
+          const ly = Math.floor(oy + (k.capitalY - 0.8) * s);
+          ctx.fillStyle = "rgba(9,11,16,0.8)";
+          ctx.fillText(k.name, lx + 1, ly + 1);
+          ctx.fillStyle = "#fff8dc";
+          ctx.fillText(k.name, lx, ly);
+        }
+        if (state.mode === "playing" && state.hover.inside) {
+          ctx.strokeStyle = "#ffe082";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(ox + (state.hover.x + 0.5) * s, oy + (state.hover.y + 0.5) * s, (state.tool === "human" ? 0.6 : state.brushSize) * s, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      function refreshHud() {
+        ui.statYear.textContent = String(state.year);
+        ui.statPop.textContent = String(state.humans.length);
+        ui.statKingdoms.textContent = String(state.kingdoms.length);
+        ui.statHouses.textContent = String(state.houses.length);
+        if (!state.kingdoms.length) { ui.kingdomsList.textContent = "Заспавните людей на земле"; return; }
+        const pc = new Map(), hc = new Map();
+        for (const u of state.humans) pc.set(u.kid, (pc.get(u.kid) || 0) + 1);
+        for (const h of state.houses) hc.set(h.kid, (hc.get(h.kid) || 0) + 1);
+        ui.kingdomsList.innerHTML = state.kingdoms.map((k) =>
+          '<div class="kingdom-row"><div class="kingdom-left"><span class="swatch" style="background:' + k.color + ';"></span><span class="kingdom-name">' + k.name + '</span></div><span class="kingdom-meta">Л:' + (pc.get(k.id) || 0) + ' Д:' + (hc.get(k.id) || 0) + '</span></div>'
+        ).join("");
+      }
+
+      const enterGame = () => { state.mode = "playing"; ui.menu.classList.add("hidden"); ui.hud.classList.remove("hidden"); refreshHud(); };
+      ui.btnNew.addEventListener("click", () => { generateNewWorld(); saveWorld(true); enterGame(); showToast("Создан новый мир"); });
+      ui.btnContinue.addEventListener("click", () => { if (loadSavedWorld()) { enterGame(); showToast("Мир загружен"); } });
+      ui.btnSave.addEventListener("click", () => saveWorld(false));
+      ui.btnMenu.addEventListener("click", () => { saveWorld(true); state.mode = "menu"; ui.hud.classList.add("hidden"); ui.menu.classList.remove("hidden"); refreshSaveInfo(); });
+      ui.btnSpeed.addEventListener("click", () => { state.speed = state.speed === 1 ? 2 : state.speed === 2 ? 4 : 1; ui.btnSpeed.textContent = state.speed + "x"; });
+      document.querySelectorAll(".tool-btn").forEach((btn) => btn.addEventListener("click", () => { document.querySelectorAll(".tool-btn").forEach((b) => b.classList.remove("active")); btn.classList.add("active"); state.tool = btn.dataset.tool; }));
+      document.querySelectorAll(".brush-btn").forEach((btn) => btn.addEventListener("click", () => { document.querySelectorAll(".brush-btn").forEach((b) => b.classList.remove("active")); btn.classList.add("active"); state.brushSize = Number(btn.dataset.size); }));
+      canvas.addEventListener("pointerdown", (e) => { if (state.mode !== "playing") return; state.drawing = true; const g = screenToGrid(e.clientX, e.clientY); state.hover = { x: g.x, y: g.y, inside: true }; applyBrush(g.x, g.y); });
+      window.addEventListener("pointermove", (e) => { const g = screenToGrid(e.clientX, e.clientY); state.hover = { x: g.x, y: g.y, inside: inBounds(g.x, g.y) }; if (state.mode === "playing" && state.drawing) applyBrush(g.x, g.y); });
+      window.addEventListener("pointerup", () => { if (state.drawing && state.mode === "playing") { state.drawing = false; saveWorld(true); } });
+      window.addEventListener("resize", updateViewport);
+
+      generateNewWorld(); refreshSaveInfo(); updateViewport();
+      let lastTime = performance.now(), hudTimer = 0;
+      (function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000); lastTime = now;
+        if (state.mode === "playing") { stepSimulation(dt); if ((hudTimer += dt) >= 0.35) { hudTimer = 0; refreshHud(); } }
+        render(); requestAnimationFrame(loop);
+      })(lastTime);
+    })();
+  </script>
+</body>
+</html>
+                  
